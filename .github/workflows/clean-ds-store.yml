@@ -1,0 +1,43 @@
+name: Clean .DS_Store
+
+# 1. Look for tracked .DS_Store files.
+# 2. If none: nothing else happens.
+# 3. If found on a push to a branch of this repository: remove them and commit.
+# 4. If found on a pull request from a fork (cannot push there): fail with a clear message.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  ds-store:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Look for tracked .DS_Store files
+        id: find
+        run: |
+          if git ls-files | grep -E '(^|/)\.DS_Store$'; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No .DS_Store files found."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Remove them and commit (push events)
+        if: steps.find.outputs.found == 'true' && github.event_name == 'push'
+        run: |
+          git ls-files -z '*.DS_Store' | xargs -0 git rm -q
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Remove .DS_Store files"
+          git push
+
+      - name: Fail the pull request from a fork (cannot push to it)
+        if: steps.find.outputs.found == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork
+        run: |
+          echo "::error::.DS_Store files are committed. Fix with: git rm --cached -r -q \$(git ls-files '*.DS_Store')"
+          exit 1
